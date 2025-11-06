@@ -1,0 +1,70 @@
+# DevsJ - Git Ignore File
+
+# Configuration files with sensitive data
+config.php
+
+# Composer
+/vendor/
+composer.lock
+
+# IDE and Editor files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+/www/wwwlogs/
+
+# Cache
+cache/
+tmp/
+*.cache
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# OS files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Desktop.ini
+
+# Backup files
+*.bak
+*.backup
+*.sql.bak
+*.old
+
+# Session files
+sessions/
+
+# Uploaded files (if any)
+uploads/
+user_uploads/
+
+# Node modules (if using npm)
+node_modules/
+package-lock.json
+yarn.lock
+
+# Build files
+dist/
+build/
+
+# WebSocket server PID files
+*.pid
+
+# XAMPP specific
+htdocs/.htaccess.local
+

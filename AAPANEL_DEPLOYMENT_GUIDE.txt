@@ -1,0 +1,1090 @@
+================================================================================
+راهنمای کامل استقرار پروژه DevsJ روی سرور با استفاده از aaPanel
+================================================================================
+
+این راهنما شامل تمام مراحل و دستورات لازم برای استقرار پروژه روی سرور با استفاده از
+پنل مدیریت aaPanel است.
+
+================================================================================
+فهرست مطالب
+================================================================================
+
+1.  نصب و راه‌اندازی اولیه aaPanel
+2.  تنظیم PHP و Extension‌های موردنیاز
+3.  تنظیم MySQL/MariaDB و ایجاد دیتابیس
+4.  آپلود فایل‌های پروژه
+5.  نصب Composer و Dependencies
+6.  تنظیم Website در aaPanel
+7.  تنظیم Nginx برای WebSocket
+8.  راه‌اندازی WebSocket Server
+9.  تنظیم SSL/HTTPS
+10. بهینه‌سازی و امنیت
+11. عیب‌یابی مشکلات رایج
+12. دستورات مفید برای مدیریت
+
+================================================================================
+مرحله 1: نصب و راه‌اندازی اولیه aaPanel
+================================================================================
+
+1.1. اتصال به سرور از طریق SSH:
+----------------------------------
+از نرم‌افزارهای Putty، MobaXterm یا Terminal استفاده کنید:
+
+ssh root@YOUR_SERVER_IP
+
+یا اگر از کاربر دیگری استفاده می‌کنید:
+ssh username@YOUR_SERVER_IP
+
+
+1.2. نصب aaPanel:
+------------------
+برای سیستم‌عامل CentOS/RHEL:
+yum install -y wget && wget -O install.sh http://www.aapanel.com/script/install_6.0.sh && bash install.sh aapanel
+
+برای سیستم‌عامل Ubuntu/Debian:
+wget -O install.sh http://www.aapanel.com/script/install-ubuntu_6.0.sh && sudo bash install.sh aapanel
+
+برای سیستم‌عامل Amazon Linux:
+yum install -y wget && wget -O install.sh http://www.aapanel.com/script/install_6.0.sh && bash install.sh aapanel
+
+
+1.3. دریافت اطلاعات دسترسی:
+------------------------------
+پس از نصب، اطلاعات زیر نمایش داده می‌شود:
+- آدرس پنل: http://YOUR_SERVER_IP:7800
+- Username: admin
+- Password: (رمز تصادفی که نمایش داده می‌شود)
+
+این اطلاعات را یادداشت کنید!
+
+
+1.4. ورود به پنل aaPanel:
+--------------------------
+در مرورگر خود، آدرس زیر را باز کنید:
+http://YOUR_SERVER_IP:7800
+
+با Username و Password که دریافت کردید وارد شوید.
+
+
+1.5. نصب اولیه نرم‌افزارها:
+-----------------------------
+پس از ورود، aaPanel از شما می‌خواهد که نرم‌افزارهای موردنیاز را نصب کنید.
+
+در صفحه "Software Store" یا "App Store"، این موارد را نصب کنید:
+- Nginx (یا Apache - اما Nginx پیشنهاد می‌شود)
+- MySQL 5.7 یا MariaDB 10.3+
+- PHP 8.0 یا 8.1 یا 8.2 (پیشنهاد: PHP 8.2)
+- phpMyAdmin (برای مدیریت دیتابیس)
+- Composer (برای مدیریت Dependencies)
+
+نکته: صبر کنید تا نصب کامل شود (ممکن است 10-20 دقیقه طول بکشد).
+
+
+================================================================================
+مرحله 2: تنظیم PHP و Extension‌های موردنیاز
+================================================================================
+
+2.1. باز کردن تنظیمات PHP:
+---------------------------
+در پنل aaPanel:
+1. به "App Store" بروید
+2. روی "PHP" کلیک کنید
+3. روی "Settings" کلیک کنید
+4. نسخه PHP موردنظر را انتخاب کنید (مثلاً PHP 8.2)
+
+
+2.2. نصب Extension‌های موردنیاز:
+---------------------------------
+در همان صفحه Settings:
+1. روی "Install Extensions" کلیک کنید
+2. این Extension‌ها را نصب کنید:
+   - php-mysql (یا mysqli)
+   - php-mbstring
+   - php-xml
+   - php-curl
+   - php-zip
+   - php-gd
+   - php-bcmath
+   - php-intl
+   - php-openssl
+   - php-sockets (مهم برای WebSocket)
+
+3. پس از نصب، روی "Reload" کلیک کنید
+
+
+2.3. تنظیمات PHP.ini:
+----------------------
+در صفحه Settings PHP:
+1. روی "Configuration" کلیک کنید
+2. فایل php.ini را باز کنید
+3. این تنظیمات را پیدا کرده و تغییر دهید:
+
+upload_max_filesize = 10M
+post_max_size = 10M
+max_execution_time = 300
+memory_limit = 256M
+date.timezone = Asia/Tehran
+
+4. فایل را ذخیره کنید
+5. PHP-FPM را Restart کنید (دکمه "Reload" یا "Restart")
+
+
+2.4. بررسی نصب Extension‌ها (از طریق SSH):
+-------------------------------------------
+از طریق SSH به سرور متصل شوید و دستور زیر را اجرا کنید:
+
+php -m | grep -E "mysql|mbstring|xml|curl|zip|gd|bcmath|sockets"
+
+باید تمام Extension‌ها را ببینید.
+
+
+================================================================================
+مرحله 3: تنظیم MySQL/MariaDB و ایجاد دیتابیس
+================================================================================
+
+3.1. ورود به phpMyAdmin:
+-------------------------
+در پنل aaPanel:
+1. به "Database" بروید
+2. روی "phpMyAdmin" کلیک کنید
+3. یا مستقیماً به آدرس زیر بروید:
+   http://YOUR_SERVER_IP:888/phpmyadmin
+
+Username: root
+Password: (رمز root MySQL که در aaPanel تنظیم کرده‌اید)
+
+
+3.2. ایجاد دیتابیس جدید:
+-------------------------
+در phpMyAdmin:
+1. روی تب "Databases" کلیک کنید
+2. در قسمت "Create database":
+   - Database name: devsj_db
+   - Collation: utf8mb4_unicode_ci
+3. روی "Create" کلیک کنید
+
+
+3.3. ایجاد کاربر دیتابیس:
+--------------------------
+در phpMyAdmin:
+1. روی تب "User accounts" کلیک کنید
+2. روی "Add user account" کلیک کنید
+3. اطلاعات زیر را وارد کنید:
+   - User name: devsj_user
+   - Host name: localhost
+   - Password: (یک رمز قوی انتخاب کنید و یادداشت کنید)
+   - Re-type password: (همان رمز را دوباره وارد کنید)
+
+4. در بخش "Database for user account":
+   - گزینه "Grant all privileges on database 'devsj_db'" را انتخاب کنید
+
+5. روی "Go" کلیک کنید
+
+
+3.4. وارد کردن Schema دیتابیس:
+--------------------------------
+در phpMyAdmin:
+1. دیتابیس "devsj_db" را از لیست سمت چپ انتخاب کنید
+2. روی تب "Import" کلیک کنید
+3. روی "Choose File" کلیک کنید
+4. فایل "database/schema.sql" را انتخاب کنید
+5. روی "Go" کلیک کنید
+
+اگر فایل‌های جداگانه دارید (chat_migration.sql و users_online_migration.sql):
+- همین مراحل را برای هر فایل تکرار کنید
+
+
+3.5. روش جایگزین: استفاده از SSH:
+-----------------------------------
+اگر ترجیح می‌دهید از SSH استفاده کنید:
+
+mysql -u root -p
+
+(رمز root را وارد کنید)
+
+سپس دستورات زیر را اجرا کنید:
+
+CREATE DATABASE devsj_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE USER 'devsj_user'@'localhost' IDENTIFIED BY 'YOUR_STRONG_PASSWORD';
+
+GRANT ALL PRIVILEGES ON devsj_db.* TO 'devsj_user'@'localhost';
+
+FLUSH PRIVILEGES;
+
+EXIT;
+
+سپس فایل schema.sql را آپلود کنید و اجرا کنید:
+
+mysql -u devsj_user -p devsj_db < /www/wwwroot/YOUR_DOMAIN/database/schema.sql
+
+
+================================================================================
+مرحله 4: آپلود فایل‌های پروژه
+================================================================================
+
+4.1. روش 1: استفاده از File Manager در aaPanel (پیشنهادی):
+------------------------------------------------------------
+در پنل aaPanel:
+1. به "Files" بروید
+2. به مسیر زیر بروید:
+   /www/wwwroot/
+
+3. یک پوشه جدید برای سایت خود ایجاد کنید:
+   - روی "New Folder" کلیک کنید
+   - نام پوشه: devsj (یا نام دامنه خود)
+   - Enter بزنید
+
+4. وارد پوشه جدید شوید
+
+5. فایل‌های پروژه را آپلود کنید:
+   - روی "Upload" کلیک کنید
+   - فایل‌ها را انتخاب کنید (یا Drag & Drop کنید)
+   - صبر کنید تا آپلود کامل شود
+
+نکته: اگر فایل‌های زیادی دارید، بهتر است آنها را در یک فایل ZIP فشرده کنید،
+آپلود کنید، و سپس در aaPanel Extract کنید.
+
+
+4.2. روش 2: استفاده از FTP/SFTP:
+----------------------------------
+در پنل aaPanel:
+1. به "FTP" بروید
+2. یک FTP Account جدید ایجاد کنید:
+   - FTP Username: devsj_ftp
+   - Password: (یک رمز قوی)
+   - Path: /www/wwwroot/devsj
+   - روی "Submit" کلیک کنید
+
+3. از نرم‌افزار FileZilla یا WinSCP استفاده کنید:
+   - Host: YOUR_SERVER_IP
+   - Username: devsj_ftp
+   - Password: (رمز FTP که ساختید)
+   - Port: 21 (FTP) یا 22 (SFTP)
+
+4. فایل‌ها را از کامپیوتر محلی به سرور آپلود کنید
+
+
+4.3. روش 3: استفاده از Git (اگر پروژه در Git است):
+----------------------------------------------------
+از طریق SSH به سرور متصل شوید:
+
+cd /www/wwwroot/devsj
+git clone YOUR_REPOSITORY_URL .
+
+
+4.4. تنظیم مجوزها بعد از آپلود:
+----------------------------------
+در File Manager aaPanel:
+1. تمام فایل‌ها و پوشه‌ها را انتخاب کنید
+2. راست کلیک کنید
+3. "Set Permissions" را انتخاب کنید
+4. این تنظیمات را اعمال کنید:
+   - Owner: www
+   - Group: www
+   - Permissions: 755 برای پوشه‌ها، 644 برای فایل‌ها
+
+یا از طریق SSH:
+
+cd /www/wwwroot/devsj
+chown -R www:www /www/wwwroot/devsj
+chmod -R 755 /www/wwwroot/devsj
+find /www/wwwroot/devsj -type f -exec chmod 644 {} \;
+find /www/wwwroot/devsj -type d -exec chmod 755 {} \;
+
+
+================================================================================
+مرحله 5: نصب Composer و Dependencies
+================================================================================
+
+5.1. بررسی نصب Composer:
+-------------------------
+در پنل aaPanel:
+1. به "App Store" بروید
+2. "Composer" را جستجو کنید
+3. اگر نصب نیست، آن را نصب کنید
+
+یا از طریق SSH:
+
+composer --version
+
+اگر نصب نیست، دستورات زیر را اجرا کنید:
+
+cd /tmp
+curl -sS https://getcomposer.org/installer | php
+mv composer.phar /usr/local/bin/composer
+chmod +x /usr/local/bin/composer
+
+
+5.2. نصب Dependencies پروژه:
+------------------------------
+از طریق SSH:
+
+cd /www/wwwroot/devsj
+composer install --no-dev --optimize-autoloader
+
+نکته: اگر خطای permission دریافت کردید:
+chown -R www:www /www/wwwroot/devsj
+composer install --no-dev --optimize-autoloader
+
+
+5.3. بررسی پوشه vendor:
+-----------------------
+از طریق SSH:
+
+ls -la /www/wwwroot/devsj/vendor/
+
+باید پوشه‌های cboden، react، ratchet و ... را ببینید.
+
+
+================================================================================
+مرحله 6: تنظیم Website در aaPanel
+================================================================================
+
+6.1. ایجاد Website جدید:
+--------------------------
+در پنل aaPanel:
+1. به "Website" بروید
+2. روی "Add Site" کلیک کنید
+3. اطلاعات زیر را وارد کنید:
+   - Domain: yourdomain.com (دامنه خود را وارد کنید)
+   - Domain aliases: www.yourdomain.com (اختیاری)
+   - Root directory: /www/wwwroot/devsj
+   - PHP Version: PHP 8.2 (یا نسخه‌ای که نصب کردید)
+   - Database: (می‌توانید خالی بگذارید، قبلاً ساختیم)
+   - FTP: (می‌توانید خالی بگذارید)
+
+4. روی "Submit" کلیک کنید
+
+
+6.2. تنظیم فایل config.php:
+-----------------------------
+در File Manager aaPanel:
+1. به مسیر /www/wwwroot/devsj بروید
+2. فایل "config.php" را باز کنید
+3. این تنظیمات را تغییر دهید:
+
+define('DB_HOST', 'localhost');
+define('DB_NAME', 'devsj_db');
+define('DB_USER', 'devsj_user');
+define('DB_PASS', 'YOUR_DATABASE_PASSWORD');  // رمزی که در مرحله 3.3 ساختید
+
+define('SITE_URL', 'http://yourdomain.com');
+// یا اگر SSL دارید:
+// define('SITE_URL', 'https://yourdomain.com');
+
+4. برای Production، این خطوط را تغییر دهید:
+
+error_reporting(0);
+ini_set('display_errors', 0);
+
+5. فایل را ذخیره کنید
+
+
+6.3. تست دسترسی به سایت:
+--------------------------
+در مرورگر، آدرس زیر را باز کنید:
+http://yourdomain.com
+
+یا اگر هنوز DNS تنظیم نشده:
+http://YOUR_SERVER_IP
+
+باید صفحه اصلی سایت را ببینید.
+
+
+================================================================================
+مرحله 7: تنظیم Nginx برای WebSocket
+================================================================================
+
+7.1. باز کردن تنظیمات Nginx:
+------------------------------
+در پنل aaPanel:
+1. به "Website" بروید
+2. روی دامنه خود کلیک کنید
+3. روی "Settings" کلیک کنید
+4. روی "Configuration file" کلیک کنید
+
+
+7.2. اضافه کردن تنظیمات WebSocket:
+------------------------------------
+در فایل تنظیمات Nginx، بخش "location /" را پیدا کنید و بعد از آن،
+این کد را اضافه کنید:
+
+    # WebSocket proxy for port 8080
+    location /ws {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 86400;
+    }
+
+همچنین در بخش "server" می‌توانید این تنظیمات امنیتی را اضافه کنید:
+
+    # Security headers
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-XSS-Protection "1; mode=block" always;
+
+    # Deny access to hidden files
+    location ~ /\. {
+        deny all;
+    }
+
+    # Deny access to vendor and other sensitive directories
+    location ~ ^/(vendor|\.git|composer\.(json|lock)) {
+        deny all;
+    }
+
+
+7.3. ذخیره و تست تنظیمات:
+---------------------------
+1. روی "Save" کلیک کنید
+2. در پنل aaPanel، به "Software" بروید
+3. "Nginx" را پیدا کنید
+4. روی "Reload" کلیک کنید
+
+یا از طریق SSH:
+
+nginx -t  # تست تنظیمات
+systemctl reload nginx  # اعمال تغییرات
+
+
+================================================================================
+مرحله 8: راه‌اندازی WebSocket Server
+================================================================================
+
+8.1. پیدا کردن مسیر PHP:
+-------------------------
+از طریق SSH:
+
+which php
+
+خروجی را یادداشت کنید (معمولاً /usr/bin/php است)
+
+
+8.2. تست دستی WebSocket Server:
+---------------------------------
+از طریق SSH:
+
+cd /www/wwwroot/devsj
+php websocket_server.php
+
+اگر خطایی نداشت و پیام "WebSocket server started on port 8080" را دیدید،
+Ctrl+C بزنید تا متوقف شود.
+
+
+8.3. ایجاد فایل سرویس systemd:
+---------------------------------
+از طریق SSH:
+
+nano /etc/systemd/system/devsj-websocket.service
+
+محتوای زیر را در فایل قرار دهید (مسیر PHP را با خروجی مرحله 8.1 جایگزین کنید):
+
+[Unit]
+Description=DevsJ WebSocket Server
+After=network.target mysql.service
+
+[Service]
+Type=simple
+User=www
+WorkingDirectory=/www/wwwroot/devsj
+ExecStart=/usr/bin/php /www/wwwroot/devsj/websocket_server.php
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+
+ذخیره کنید: Ctrl + X، سپس Y، سپس Enter
+
+
+8.4. فعال‌سازی و راه‌اندازی سرویس:
+-------------------------------------
+از طریق SSH:
+
+systemctl daemon-reload
+systemctl enable devsj-websocket.service
+systemctl start devsj-websocket.service
+
+
+8.5. بررسی وضعیت سرویس:
+-------------------------
+از طریق SSH:
+
+systemctl status devsj-websocket.service
+
+باید "active (running)" را ببینید.
+
+
+8.6. بررسی پورت 8080:
+----------------------
+از طریق SSH:
+
+netstat -tulpn | grep 8080
+
+باید پورت 8080 را ببینید که در حال گوش دادن است.
+
+
+8.7. مشاهده لاگ‌های WebSocket:
+--------------------------------
+از طریق SSH:
+
+journalctl -u devsj-websocket.service -f
+
+برای خروج: Ctrl + C
+
+
+8.8. تنظیم Firewall برای پورت 8080:
+-------------------------------------
+در پنل aaPanel:
+1. به "Security" بروید
+2. به "Firewall" بروید
+3. روی "Add Rule" کلیک کنید
+4. اطلاعات زیر را وارد کنید:
+   - Port: 8080
+   - Protocol: TCP
+   - Action: Allow
+5. روی "Submit" کلیک کنید
+
+یا از طریق SSH (اگر از UFW استفاده می‌کنید):
+
+ufw allow 8080/tcp
+ufw reload
+
+
+================================================================================
+مرحله 9: تنظیم SSL/HTTPS
+================================================================================
+
+9.1. تنظیم DNS:
+---------------
+قبل از دریافت SSL، مطمئن شوید که DNS دامنه شما به IP سرور اشاره می‌کند:
+- A Record: yourdomain.com -> YOUR_SERVER_IP
+- A Record: www.yourdomain.com -> YOUR_SERVER_IP
+
+
+9.2. دریافت SSL از طریق aaPanel:
+----------------------------------
+در پنل aaPanel:
+1. به "Website" بروید
+2. روی دامنه خود کلیک کنید
+3. روی "Settings" کلیک کنید
+4. به تب "SSL" بروید
+5. گزینه "Let's Encrypt" را انتخاب کنید
+6. Domain را تایید کنید (معمولاً به صورت خودکار پر می‌شود)
+7. روی "Apply" کلیک کنید
+8. صبر کنید تا SSL نصب شود
+
+
+9.3. فعال‌سازی Force HTTPS:
+------------------------------
+در همان صفحه SSL:
+1. گزینه "Force HTTPS" را فعال کنید
+2. روی "Save" کلیک کنید
+
+
+9.4. به‌روزرسانی config.php:
+------------------------------
+در File Manager aaPanel:
+1. فایل config.php را باز کنید
+2. تغییر دهید:
+
+define('SITE_URL', 'https://yourdomain.com');
+
+3. ذخیره کنید
+
+
+9.5. تنظیم Auto-renewal SSL:
+-----------------------------
+aaPanel به صورت خودکار SSL را تمدید می‌کند، اما می‌توانید تست کنید:
+
+از طریق SSH:
+
+certbot renew --dry-run
+
+
+================================================================================
+مرحله 10: بهینه‌سازی و امنیت
+================================================================================
+
+10.1. تنظیمات امنیتی PHP:
+--------------------------
+در پنل aaPanel:
+1. به "App Store" بروید
+2. "PHP" را باز کنید
+3. "Settings" -> "Configuration" -> "php.ini"
+4. این تنظیمات را بررسی کنید:
+
+expose_php = Off
+allow_url_fopen = On
+allow_url_include = Off
+display_errors = Off
+log_errors = On
+error_log = /www/wwwlogs/php_errors.log
+
+5. ذخیره و PHP-FPM را Restart کنید
+
+
+10.2. تنظیمات امنیتی Nginx:
+-----------------------------
+در تنظیمات Nginx سایت (مرحله 7.2)، این خطوط را اضافه کنید:
+
+    # Hide Nginx version
+    server_tokens off;
+
+    # Security headers (اگر قبلاً اضافه نکرده‌اید)
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-XSS-Protection "1; mode=block" always;
+    add_header Referrer-Policy "no-referrer-when-downgrade" always;
+
+
+10.3. تنظیمات امنیتی MySQL:
+----------------------------
+در پنل aaPanel:
+1. به "Database" بروید
+2. "MySQL" را باز کنید
+3. "Settings" -> "Security"
+4. مطمئن شوید که:
+   - Remote access غیرفعال است (مگر اینکه نیاز داشته باشید)
+   - Root password قوی است
+
+
+10.4. بکاپ خودکار:
+-------------------
+در پنل aaPanel:
+1. به "Files" بروید
+2. به "Backup" بروید
+3. "Backup Plan" ایجاد کنید:
+   - Backup Type: Files + Database
+   - Backup Path: /www/backup
+   - Schedule: Daily یا Weekly
+   - Retention: 7 days (یا بیشتر)
+
+
+10.5. محدود کردن دسترسی SSH:
+------------------------------
+از طریق SSH:
+
+nano /etc/ssh/sshd_config
+
+این تنظیمات را تغییر دهید:
+
+PermitRootLogin no  # اگر از root استفاده نمی‌کنید
+PasswordAuthentication yes  # یا no اگر از SSH Key استفاده می‌کنید
+Port 22  # یا پورت دیگری برای امنیت بیشتر
+
+ذخیره و Restart:
+
+systemctl restart sshd
+
+
+================================================================================
+مرحله 11: عیب‌یابی مشکلات رایج
+================================================================================
+
+مشکل 1: خطای 502 Bad Gateway
+-----------------------------
+علت: PHP-FPM در حال اجرا نیست یا مسیر socket اشتباه است
+
+راه حل:
+1. در aaPanel -> Software -> PHP -> Settings -> Status را بررسی کنید
+2. PHP-FPM را Restart کنید
+3. از طریق SSH بررسی کنید:
+   systemctl status php-fpm-82  # یا نسخه PHP شما
+4. لاگ‌ها را بررسی کنید:
+   tail -f /www/wwwlogs/php_errors.log
+
+
+مشکل 2: WebSocket کار نمی‌کند
+------------------------------
+علت: سرویس در حال اجرا نیست یا پورت بسته است
+
+راه حل:
+1. بررسی وضعیت سرویس:
+   systemctl status devsj-websocket.service
+
+2. اگر متوقف است، راه‌اندازی کنید:
+   systemctl start devsj-websocket.service
+
+3. بررسی پورت:
+   netstat -tulpn | grep 8080
+
+4. بررسی Firewall:
+   - در aaPanel -> Security -> Firewall
+   - مطمئن شوید پورت 8080 باز است
+
+5. بررسی تنظیمات Nginx:
+   - مطمئن شوید بخش location /ws اضافه شده است
+
+6. بررسی لاگ‌ها:
+   journalctl -u devsj-websocket.service -n 50
+
+
+مشکل 3: خطای اتصال دیتابیس
+----------------------------
+علت: اطلاعات دیتابیس در config.php اشتباه است
+
+راه حل:
+1. فایل config.php را بررسی کنید
+2. از طریق SSH تست کنید:
+   mysql -u devsj_user -p devsj_db
+   (رمز را وارد کنید - باید وارد شود)
+
+3. در phpMyAdmin بررسی کنید:
+   - کاربر devsj_user وجود دارد
+   - دسترسی‌های لازم را دارد
+
+4. بررسی کنید دیتابیس devsj_db وجود دارد
+
+
+مشکل 4: خطای Permission Denied
+-------------------------------
+علت: مجوزهای فایل‌ها اشتباه است
+
+راه حل:
+از طریق SSH:
+
+cd /www/wwwroot/devsj
+chown -R www:www /www/wwwroot/devsj
+chmod -R 755 /www/wwwroot/devsj
+find /www/wwwroot/devsj -type f -exec chmod 644 {} \;
+find /www/wwwroot/devsj -type d -exec chmod 755 {} \;
+
+
+مشکل 5: Composer install خطا می‌دهد
+------------------------------------
+علت: Extension‌های PHP نصب نشده یا مجوزها اشتباه است
+
+راه حل:
+1. بررسی Extension‌ها:
+   php -m | grep -E "mysql|mbstring|xml|curl|zip|gd|sockets"
+
+2. اگر نصب نیست، در aaPanel نصب کنید
+
+3. بررسی مجوزها:
+   chown -R www:www /www/wwwroot/devsj
+
+4. دوباره اجرا کنید:
+   composer install --no-dev --optimize-autoloader
+
+
+مشکل 6: صفحه سفید (White Screen)
+----------------------------------
+علت: خطای PHP یا مشکل در config.php
+
+راه حل:
+1. در config.php موقتاً فعال کنید:
+   error_reporting(E_ALL);
+   ini_set('display_errors', 1);
+
+2. لاگ‌های PHP را بررسی کنید:
+   tail -f /www/wwwlogs/php_errors.log
+
+3. لاگ‌های Nginx را بررسی کنید:
+   tail -f /www/wwwlogs/yourdomain.com_error.log
+
+
+مشکل 7: SSL نصب نمی‌شود
+------------------------
+علت: DNS تنظیم نشده یا پورت 80/443 بسته است
+
+راه حل:
+1. بررسی DNS:
+   nslookup yourdomain.com
+   (باید IP سرور را نشان دهد)
+
+2. بررسی Firewall:
+   - پورت 80 و 443 باید باز باشند
+
+3. بررسی Nginx:
+   - باید در حال اجرا باشد
+
+4. از طریق SSH تست کنید:
+   certbot certonly --standalone -d yourdomain.com
+
+
+مشکل 8: WebSocket بعد از Restart سرور متوقف می‌شود
+----------------------------------------------------
+علت: سرویس systemd به درستی فعال نشده
+
+راه حل:
+از طریق SSH:
+
+systemctl enable devsj-websocket.service
+systemctl daemon-reload
+systemctl start devsj-websocket.service
+
+بررسی کنید:
+systemctl is-enabled devsj-websocket.service
+(باید "enabled" را ببینید)
+
+
+================================================================================
+مرحله 12: دستورات مفید برای مدیریت
+================================================================================
+
+12.1. ریستارت سرویس‌ها:
+-------------------------
+از طریق SSH:
+
+# Nginx
+systemctl restart nginx
+# یا در aaPanel: Software -> Nginx -> Restart
+
+# PHP-FPM
+systemctl restart php-fpm-82  # یا نسخه PHP شما
+# یا در aaPanel: Software -> PHP -> Settings -> Reload
+
+# MySQL
+systemctl restart mysql
+# یا در aaPanel: Software -> MySQL -> Restart
+
+# WebSocket
+systemctl restart devsj-websocket.service
+
+
+12.2. بررسی وضعیت سرویس‌ها:
+------------------------------
+از طریق SSH:
+
+systemctl status nginx
+systemctl status php-fpm-82
+systemctl status mysql
+systemctl status devsj-websocket.service
+
+
+12.3. مشاهده لاگ‌ها:
+---------------------
+از طریق SSH:
+
+# لاگ‌های Nginx
+tail -f /www/wwwlogs/yourdomain.com_error.log
+tail -f /www/wwwlogs/yourdomain.com_access.log
+
+# لاگ‌های PHP
+tail -f /www/wwwlogs/php_errors.log
+
+# لاگ‌های WebSocket
+journalctl -u devsj-websocket.service -f
+
+# لاگ‌های MySQL
+tail -f /www/server/data/*.err
+
+
+12.4. بکاپ دیتابیس:
+--------------------
+از طریق SSH:
+
+# بکاپ
+mysqldump -u devsj_user -p devsj_db > /www/backup/devsj_backup_$(date +%Y%m%d_%H%M%S).sql
+
+# بازگردانی
+mysql -u devsj_user -p devsj_db < /www/backup/devsj_backup_YYYYMMDD_HHMMSS.sql
+
+یا از طریق phpMyAdmin:
+1. دیتابیس را انتخاب کنید
+2. تب "Export" -> "Go"
+3. فایل SQL دانلود می‌شود
+
+
+12.5. بررسی استفاده از منابع:
+-------------------------------
+از طریق SSH:
+
+# CPU و Memory
+htop
+# یا
+top
+
+# Disk Space
+df -h
+
+# Memory
+free -h
+
+# Network
+netstat -tulpn
+
+
+12.6. به‌روزرسانی پروژه (اگر از Git استفاده می‌کنید):
+-------------------------------------------------------
+از طریق SSH:
+
+cd /www/wwwroot/devsj
+git pull origin main  # یا branch شما
+composer install --no-dev --optimize-autoloader
+systemctl restart devsj-websocket.service
+
+
+12.7. پاک کردن Cache:
+---------------------
+از طریق SSH:
+
+# Cache PHP (اگر استفاده می‌کنید)
+rm -rf /www/wwwroot/devsj/cache/*
+
+# Cache Nginx (اگر استفاده می‌کنید)
+rm -rf /tmp/nginx_cache/*
+
+# Restart Nginx
+systemctl restart nginx
+
+
+12.8. تغییر رمز دیتابیس:
+--------------------------
+در phpMyAdmin:
+1. تب "User accounts"
+2. کاربر devsj_user را پیدا کنید
+3. روی "Edit privileges" کلیک کنید
+4. "Change password" را کلیک کنید
+5. رمز جدید را وارد کنید
+6. در config.php هم تغییر دهید
+
+
+12.9. بررسی اتصالات WebSocket:
+-------------------------------
+از طریق SSH:
+
+# تعداد اتصالات فعال
+netstat -an | grep :8080 | grep ESTABLISHED | wc -l
+
+# لیست اتصالات
+netstat -an | grep :8080
+
+
+12.10. تست عملکرد سایت:
+-------------------------
+از طریق SSH:
+
+# تست پاسخ سرور
+curl -I http://yourdomain.com
+
+# تست WebSocket (نیاز به نصب wscat دارد)
+# npm install -g wscat
+# wscat -c ws://yourdomain.com/ws
+
+
+================================================================================
+نکات امنیتی مهم
+================================================================================
+
+1. همیشه از رمزهای قوی استفاده کنید
+   - حداقل 12 کاراکتر
+   - ترکیب حروف بزرگ و کوچک، اعداد و کاراکترهای خاص
+
+2. دسترسی SSH را محدود کنید
+   - غیرفعال کردن root login (اگر امکان دارد)
+   - استفاده از SSH Key به جای Password
+   - تغییر پورت SSH از 22
+
+3. Firewall را همیشه فعال نگه دارید
+   - فقط پورت‌های لازم را باز کنید
+   - پورت‌های غیرضروری را ببندید
+
+4. به‌روزرسانی‌های امنیتی را منظم انجام دهید
+   - در aaPanel: Panel Settings -> Update
+   - به‌روزرسانی سیستم: apt update && apt upgrade
+
+5. بکاپ منظم از دیتابیس و فایل‌ها بگیرید
+   - حداقل روزانه
+   - نگهداری بکاپ‌های چند روز گذشته
+
+6. لاگ‌ها را منظم بررسی کنید
+   - بررسی لاگ‌های دسترسی مشکوک
+   - بررسی خطاهای غیرعادی
+
+7. از SSL/HTTPS استفاده کنید
+   - همیشه برای Production
+   - Force HTTPS فعال باشد
+
+8. فایل‌های حساس را از دسترسی عمومی خارج کنید
+   - config.php نباید در دسترس باشد
+   - .env فایل‌ها را محافظت کنید
+   - vendor و .git را از دسترسی وب خارج کنید
+
+9. محدود کردن دسترسی به phpMyAdmin
+   - تغییر پورت پیش‌فرض
+   - استفاده از IP Whitelist
+   - غیرفعال کردن در صورت عدم نیاز
+
+10. استفاده از Fail2Ban (اختیاری اما پیشنهادی)
+    - نصب از aaPanel App Store
+    - محافظت در برابر Brute Force
+
+
+================================================================================
+چک‌لیست نهایی
+================================================================================
+
+قبل از اعلام آماده بودن سایت، این موارد را بررسی کنید:
+
+[ ] aaPanel نصب و قابل دسترسی است
+[ ] PHP 8.0+ نصب شده و Extension‌های لازم فعال هستند
+[ ] MySQL/MariaDB نصب شده و در حال اجرا است
+[ ] دیتابیس devsj_db ایجاد شده
+[ ] کاربر devsj_user ایجاد شده و دسترسی دارد
+[ ] Schema دیتابیس وارد شده
+[ ] فایل‌های پروژه آپلود شده
+[ ] مجوزهای فایل‌ها صحیح است (www:www, 755/644)
+[ ] Composer نصب شده
+[ ] Dependencies نصب شده (پوشه vendor وجود دارد)
+[ ] config.php تنظیم شده (دیتابیس و SITE_URL)
+[ ] Website در aaPanel ایجاد شده
+[ ] Nginx تنظیمات WebSocket دارد
+[ ] WebSocket Server به صورت سرویس systemd راه‌اندازی شده
+[ ] پورت 8080 در Firewall باز است
+[ ] SSL نصب شده (برای Production)
+[ ] Force HTTPS فعال است
+[ ] سایت در مرورگر باز می‌شود
+[ ] صفحه Login/Register کار می‌کند
+[ ] WebSocket در Chat Room کار می‌کند
+[ ] بکاپ خودکار تنظیم شده
+[ ] لاگ‌ها قابل دسترسی هستند
+
+
+================================================================================
+لینک‌های مفید
+================================================================================
+
+- مستندات aaPanel: https://doc.aapanel.com/
+- مستندات Nginx: https://nginx.org/en/docs/
+- مستندات PHP: https://www.php.net/docs.php
+- مستندات MySQL: https://dev.mysql.com/doc/
+- مستندات Ratchet (WebSocket): https://github.com/ratchetphp/Ratchet
+- Let's Encrypt: https://letsencrypt.org/
+
+
+================================================================================
+پشتیبانی و کمک
+================================================================================
+
+اگر مشکلی پیش آمد:
+
+1. لاگ‌ها را بررسی کنید (مرحله 12.3)
+2. بخش "عیب‌یابی مشکلات رایج" را مطالعه کنید (مرحله 11)
+3. مستندات aaPanel را بررسی کنید
+4. Community aaPanel را جستجو کنید
+5. Stack Overflow برای مشکلات تکنیکی
+
+
+================================================================================
+پایان راهنما
+================================================================================
+
+این راهنما شامل تمام مراحل لازم برای استقرار پروژه DevsJ روی سرور با استفاده از
+aaPanel است. اگر تمام مراحل را به دقت دنبال کنید، سایت شما باید به درستی کار کند.
+
+موفق باشید! 🚀
+
+تاریخ ایجاد: 2024
+نسخه: 1.0
+

@@ -1,0 +1,78 @@
+<?php
+/**
+ * DevsJ - Configuration File Example
+ * Copy this file to config.php and update with your settings
+ */
+
+// Database Configuration
+define('DB_HOST', 'localhost');
+define('DB_NAME', 'devsj_db');
+define('DB_USER', 'your_database_user');
+define('DB_PASS', 'your_database_password');
+define('DB_CHARSET', 'utf8mb4');
+
+// Application Configuration
+define('SITE_NAME', 'DevsJ');
+define('SITE_URL', 'http://localhost/devsj'); // Change to your domain in production
+define('SESSION_NAME', 'devsj_session');
+define('WS_PORT', 8080); // WebSocket server port
+
+// Security Configuration
+define('CSRF_TOKEN_NAME', 'csrf_token');
+define('SESSION_LIFETIME', 3600 * 24); // 24 hours
+
+// Path Configuration
+define('BASE_PATH', __DIR__);
+define('MODELS_PATH', BASE_PATH . '/models');
+define('VIEWS_PATH', BASE_PATH . '/views');
+define('VIEWMODELS_PATH', BASE_PATH . '/viewmodels');
+define('ASSETS_PATH', BASE_PATH . '/assets');
+
+// Color Palette Constants
+define('COLOR_PRIMARY', '#6C63FF');
+define('COLOR_SECONDARY', '#00FFC6');
+define('COLOR_ACCENT', '#FF0080');
+define('COLOR_BACKGROUND', '#0B0C10');
+define('COLOR_TEXT', '#E6E6E6');
+
+// Session Start
+if (session_status() === PHP_SESSION_NONE) {
+    ini_set('session.cookie_httponly', 1);
+    ini_set('session.use_strict_mode', 1);
+    session_name(SESSION_NAME);
+    session_start();
+    
+    // Regenerate session ID periodically for security
+    if (!isset($_SESSION['created'])) {
+        $_SESSION['created'] = time();
+    } else if (time() - $_SESSION['created'] > 1800) {
+        session_regenerate_id(true);
+        $_SESSION['created'] = time();
+    }
+}
+
+// Auto-load classes
+spl_autoload_register(function ($class) {
+    $paths = [
+        MODELS_PATH . '/' . $class . '.php',
+        VIEWMODELS_PATH . '/' . $class . '.php',
+    ];
+    
+    foreach ($paths as $path) {
+        if (file_exists($path)) {
+            require_once $path;
+            return;
+        }
+    }
+});
+
+// Error reporting
+// For development:
+error_reporting(E_ALL);
+ini_set('display_errors', 1);
+
+// For production, use:
+// error_reporting(0);
+// ini_set('display_errors', 0);
+?>
+

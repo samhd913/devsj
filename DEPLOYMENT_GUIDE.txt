@@ -1,0 +1,644 @@
+================================================================================
+راهنمای کامل استقرار پروژه DevsJ روی VPS Debian 12
+================================================================================
+
+این راهنما شامل تمام مراحل و دستورات لازم برای استقرار پروژه روی سرور است.
+
+================================================================================
+مرحله 1: اتصال به سرور و آماده‌سازی اولیه
+================================================================================
+
+1.1. اتصال به سرور از طریق SSH:
+----------------------------------
+ssh root@YOUR_SERVER_IP
+
+یا اگر از کاربر دیگری استفاده می‌کنید:
+ssh username@YOUR_SERVER_IP
+
+
+1.2. به‌روزرسانی سیستم:
+------------------------
+apt update
+apt upgrade -y
+
+
+1.3. نصب بسته‌های ضروری:
+-------------------------
+apt install -y curl wget git unzip software-properties-common apt-transport-https ca-certificates gnupg lsb-release
+
+
+================================================================================
+مرحله 2: نصب PHP و Extension‌های موردنیاز
+================================================================================
+
+2.1. اضافه کردن repository PHP:
+--------------------------------
+apt install -y php8.2 php8.2-fpm php8.2-mysql php8.2-mbstring php8.2-xml php8.2-curl php8.2-zip php8.2-gd php8.2-bcmath php8.2-intl
+
+
+2.2. بررسی نصب PHP:
+--------------------
+php -v
+
+
+2.3. بررسی Extension‌های نصب شده:
+-----------------------------------
+php -m | grep -E "mysql|mbstring|xml|curl|zip|gd"
+
+
+2.4. فعال‌سازی PHP-FPM:
+-------------------------
+systemctl enable php8.2-fpm
+systemctl start php8.2-fpm
+systemctl status php8.2-fpm
+
+
+================================================================================
+مرحله 3: نصب و تنظیم MySQL/MariaDB
+================================================================================
+
+3.1. نصب MySQL Server:
+-----------------------
+apt install -y mysql-server
+
+
+3.2. اجرای اسکریپت امنیتی MySQL:
+----------------------------------
+mysql_secure_installation
+
+در این مرحله:
+- Enter password for user root: (اگر رمز ندارید Enter بزنید)
+- Set root password? [Y/n]: Y
+- New password: (رمز قوی وارد کنید)
+- Remove anonymous users? [Y/n]: Y
+- Disallow root login remotely? [Y/n]: Y
+- Remove test database? [Y/n]: Y
+- Reload privilege tables now? [Y/n]: Y
+
+
+3.3. ورود به MySQL:
+--------------------
+mysql -u root -p
+
+(رمز root را وارد کنید)
+
+
+3.4. ایجاد دیتابیس و کاربر (داخل MySQL):
+------------------------------------------
+CREATE DATABASE devsj_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE USER 'devsj_user'@'localhost' IDENTIFIED BY 'YOUR_STRONG_PASSWORD';
+
+GRANT ALL PRIVILEGES ON devsj_db.* TO 'devsj_user'@'localhost';
+
+FLUSH PRIVILEGES;
+
+EXIT;
+
+
+3.5. وارد کردن Schema دیتابیس:
+---------------------------------
+cd /var/www/devsj
+
+mysql -u devsj_user -p devsj_db < database/schema.sql
+
+(اگر فایل chat_migration.sql و users_online_migration.sql جدا هستند، آنها را هم اجرا کنید:
+mysql -u devsj_user -p devsj_db < database/chat_migration.sql
+mysql -u devsj_user -p devsj_db < database/users_online_migration.sql
+)
+
+
+================================================================================
+مرحله 4: نصب Composer
+================================================================================
+
+4.1. دانلود Composer:
+----------------------
+cd /tmp
+curl -sS https://getcomposer.org/installer | php
+
+
+4.2. انتقال Composer به مسیر global:
+-------------------------------------
+mv composer.phar /usr/local/bin/composer
+
+
+4.3. دادن مجوز اجرا:
+---------------------
+chmod +x /usr/local/bin/composer
+
+
+4.4. بررسی نصب Composer:
+-------------------------
+composer --version
+
+
+================================================================================
+مرحله 5: نصب و تنظیم Nginx
+================================================================================
+
+5.1. نصب Nginx:
+---------------
+apt install -y nginx
+
+
+5.2. بررسی وضعیت Nginx:
+------------------------
+systemctl status nginx
+systemctl enable nginx
+systemctl start nginx
+
+
+5.3. ایجاد پوشه پروژه:
+-----------------------
+mkdir -p /var/www/devsj
+chown -R www-data:www-data /var/www/devsj
+chmod -R 755 /var/www/devsj
+
+
+5.4. ایجاد فایل تنظیمات Nginx:
+--------------------------------
+nano /etc/nginx/sites-available/devsj
+
+محتوای زیر را در فایل قرار دهید (YOUR_DOMAIN را با دامنه خود جایگزین کنید):
+
+server {
+    listen 80;
+    server_name YOUR_DOMAIN www.YOUR_DOMAIN;
+    root /var/www/devsj;
+    index index.php index.html index.htm;
+
+    # Logs
+    access_log /var/log/nginx/devsj_access.log;
+    error_log /var/log/nginx/devsj_error.log;
+
+    # Main location
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    # PHP processing
+    location ~ \.php$ {
+        include snippets/fastcgi-php.conf;
+        fastcgi_pass unix:/var/run/php/php8.2-fpm.sock;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        include fastcgi_params;
+    }
+
+    # WebSocket proxy for port 8080
+    location /ws {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Deny access to hidden files
+    location ~ /\. {
+        deny all;
+    }
+
+    # Deny access to vendor and other sensitive directories
+    location ~ ^/(vendor|\.git|composer\.(json|lock)) {
+        deny all;
+    }
+}
+
+
+5.5. فعال‌سازی سایت:
+---------------------
+ln -s /etc/nginx/sites-available/devsj /etc/nginx/sites-enabled/
+
+
+5.6. حذف سایت پیش‌فرض (اختیاری):
+-----------------------------------
+rm /etc/nginx/sites-enabled/default
+
+
+5.7. تست تنظیمات Nginx:
+------------------------
+nginx -t
+
+
+5.8. ریستارت Nginx:
+--------------------
+systemctl restart nginx
+
+
+================================================================================
+مرحله 6: آپلود فایل‌های پروژه
+================================================================================
+
+6.1. روش 1: استفاده از Git (اگر پروژه در Git است):
+----------------------------------------------------
+cd /var/www/devsj
+git clone YOUR_REPOSITORY_URL .
+
+
+6.2. روش 2: استفاده از SCP (از کامپیوتر محلی):
+-------------------------------------------------
+از کامپیوتر محلی خود:
+scp -r /path/to/local/devsj/* root@YOUR_SERVER_IP:/var/www/devsj/
+
+
+6.3. روش 3: استفاده از SFTP یا FTP:
+-------------------------------------
+از نرم‌افزارهای FileZilla یا WinSCP استفاده کنید
+
+
+6.4. تنظیم مجوزها بعد از آپلود:
+----------------------------------
+cd /var/www/devsj
+chown -R www-data:www-data /var/www/devsj
+chmod -R 755 /var/www/devsj
+find /var/www/devsj -type f -exec chmod 644 {} \;
+find /var/www/devsj -type d -exec chmod 755 {} \;
+
+
+================================================================================
+مرحله 7: نصب Dependencies با Composer
+================================================================================
+
+7.1. رفتن به پوشه پروژه:
+-------------------------
+cd /var/www/devsj
+
+
+7.2. نصب Dependencies:
+-----------------------
+composer install --no-dev --optimize-autoloader
+
+
+7.3. بررسی پوشه vendor:
+------------------------
+ls -la vendor/
+
+
+================================================================================
+مرحله 8: تنظیم فایل config.php
+================================================================================
+
+8.1. باز کردن فایل config.php:
+-------------------------------
+nano /var/www/devsj/config.php
+
+
+8.2. تغییر تنظیمات دیتابیس:
+------------------------------
+این خطوط را پیدا کنید و تغییر دهید:
+
+define('DB_HOST', 'localhost');
+define('DB_NAME', 'devsj_db');
+define('DB_USER', 'devsj_user');
+define('DB_PASS', 'YOUR_DATABASE_PASSWORD');  // رمزی که در مرحله 3.4 ساختید
+
+
+8.3. تغییر SITE_URL:
+---------------------
+define('SITE_URL', 'http://YOUR_DOMAIN');
+
+یا اگر SSL دارید:
+define('SITE_URL', 'https://YOUR_DOMAIN');
+
+
+8.4. غیرفعال کردن نمایش خطاها (برای Production):
+----------------------------------------------------
+این خطوط را پیدا کنید و تغییر دهید:
+
+error_reporting(0);
+ini_set('display_errors', 0);
+
+
+8.5. ذخیره و خروج:
+-------------------
+Ctrl + X
+Y
+Enter
+
+
+================================================================================
+مرحله 9: تنظیم Firewall (UFW)
+================================================================================
+
+9.1. نصب UFW (اگر نصب نیست):
+------------------------------
+apt install -y ufw
+
+
+9.2. تنظیم قوانین Firewall:
+----------------------------
+ufw default deny incoming
+ufw default allow outgoing
+ufw allow ssh
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw allow 8080/tcp
+
+
+9.3. فعال‌سازی Firewall:
+-------------------------
+ufw enable
+
+
+9.4. بررسی وضعیت Firewall:
+----------------------------
+ufw status
+
+
+================================================================================
+مرحله 10: راه‌اندازی WebSocket Server به صورت دائمی (با systemd)
+================================================================================
+
+10.1. پیدا کردن مسیر PHP:
+--------------------------
+which php
+
+(خروجی را یادداشت کنید، معمولاً /usr/bin/php است)
+
+
+10.2. ایجاد فایل سرویس systemd:
+---------------------------------
+nano /etc/systemd/system/devsj-websocket.service
+
+
+10.3. محتوای فایل سرویس:
+--------------------------
+[Unit]
+Description=DevsJ WebSocket Server
+After=network.target mysql.service
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/var/www/devsj
+ExecStart=/usr/bin/php /var/www/devsj/websocket_server.php
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+
+
+10.4. ذخیره و خروج:
+--------------------
+Ctrl + X
+Y
+Enter
+
+
+10.5. بارگذاری مجدد systemd:
+------------------------------
+systemctl daemon-reload
+
+
+10.6. فعال‌سازی سرویس:
+-----------------------
+systemctl enable devsj-websocket.service
+
+
+10.7. راه‌اندازی سرویس:
+------------------------
+systemctl start devsj-websocket.service
+
+
+10.8. بررسی وضعیت سرویس:
+--------------------------
+systemctl status devsj-websocket.service
+
+
+10.9. مشاهده لاگ‌های سرویس:
+-----------------------------
+journalctl -u devsj-websocket.service -f
+
+
+================================================================================
+مرحله 11: تنظیم SSL/HTTPS با Let's Encrypt (اختیاری اما پیشنهادی)
+================================================================================
+
+11.1. نصب Certbot:
+-------------------
+apt install -y certbot python3-certbot-nginx
+
+
+11.2. دریافت گواهینامه SSL:
+-----------------------------
+certbot --nginx -d YOUR_DOMAIN -d www.YOUR_DOMAIN
+
+
+11.3. وارد کردن ایمیل:
+-----------------------
+(ایمیل خود را وارد کنید)
+
+
+11.4. تایید شرایط:
+-------------------
+(شرایط را بخوانید و تایید کنید)
+
+
+11.5. تنظیم Auto-renewal:
+--------------------------
+certbot renew --dry-run
+
+
+11.6. به‌روزرسانی config.php برای HTTPS:
+------------------------------------------
+nano /var/www/devsj/config.php
+
+تغییر دهید:
+define('SITE_URL', 'https://YOUR_DOMAIN');
+
+
+================================================================================
+مرحله 12: بهینه‌سازی و امنیت
+================================================================================
+
+12.1. تنظیمات PHP برای Production:
+------------------------------------
+nano /etc/php/8.2/fpm/php.ini
+
+این تنظیمات را پیدا کنید و تغییر دهید:
+
+upload_max_filesize = 10M
+post_max_size = 10M
+max_execution_time = 300
+memory_limit = 256M
+date.timezone = Asia/Tehran
+
+
+12.2. ریستارت PHP-FPM:
+-----------------------
+systemctl restart php8.2-fpm
+
+
+12.3. تنظیمات امنیتی Nginx:
+-----------------------------
+nano /etc/nginx/sites-available/devsj
+
+در بخش server، این خطوط را اضافه کنید:
+
+# Security headers
+add_header X-Frame-Options "SAMEORIGIN" always;
+add_header X-Content-Type-Options "nosniff" always;
+add_header X-XSS-Protection "1; mode=block" always;
+
+
+12.4. ریستارت Nginx:
+---------------------
+nginx -t
+systemctl restart nginx
+
+
+================================================================================
+مرحله 13: تست نهایی
+================================================================================
+
+13.1. بررسی وضعیت تمام سرویس‌ها:
+----------------------------------
+systemctl status nginx
+systemctl status php8.2-fpm
+systemctl status mysql
+systemctl status devsj-websocket.service
+
+
+13.2. بررسی پورت‌های باز:
+---------------------------
+netstat -tulpn | grep -E "80|443|8080|3306"
+
+
+13.3. تست وب‌سایت:
+-------------------
+در مرورگر باز کنید:
+http://YOUR_DOMAIN
+
+یا اگر SSL دارید:
+https://YOUR_DOMAIN
+
+
+13.4. تست WebSocket:
+---------------------
+به صفحه چت روم بروید و اتصال WebSocket را تست کنید
+
+
+13.5. بررسی لاگ‌ها در صورت مشکل:
+----------------------------------
+tail -f /var/log/nginx/devsj_error.log
+tail -f /var/log/nginx/devsj_access.log
+journalctl -u devsj-websocket.service -n 50
+
+
+================================================================================
+دستورات مفید برای مدیریت
+================================================================================
+
+14.1. ریستارت سرویس‌ها:
+-------------------------
+systemctl restart nginx
+systemctl restart php8.2-fpm
+systemctl restart mysql
+systemctl restart devsj-websocket.service
+
+
+14.2. بررسی لاگ‌های Nginx:
+----------------------------
+tail -f /var/log/nginx/devsj_error.log
+tail -f /var/log/nginx/devsj_access.log
+
+
+14.3. بررسی لاگ‌های PHP:
+--------------------------
+tail -f /var/log/php8.2-fpm.log
+
+
+14.4. بررسی لاگ‌های WebSocket:
+-------------------------------
+journalctl -u devsj-websocket.service -f
+
+
+14.5. بکاپ دیتابیس:
+--------------------
+mysqldump -u devsj_user -p devsj_db > /backup/devsj_backup_$(date +%Y%m%d_%H%M%S).sql
+
+
+14.6. بازگردانی دیتابیس:
+--------------------------
+mysql -u devsj_user -p devsj_db < /backup/devsj_backup_YYYYMMDD_HHMMSS.sql
+
+
+14.7. بررسی استفاده از منابع:
+--------------------------------
+htop
+df -h
+free -h
+
+
+================================================================================
+عیب‌یابی مشکلات رایج
+================================================================================
+
+مشکل 1: خطای 502 Bad Gateway
+-----------------------------
+- بررسی کنید PHP-FPM در حال اجرا است: systemctl status php8.2-fpm
+- بررسی مسیر socket در تنظیمات Nginx
+- بررسی لاگ‌های PHP-FPM: tail -f /var/log/php8.2-fpm.log
+
+
+مشکل 2: WebSocket کار نمی‌کند
+------------------------------
+- بررسی کنید سرویس در حال اجرا است: systemctl status devsj-websocket.service
+- بررسی پورت 8080: netstat -tulpn | grep 8080
+- بررسی فایروال: ufw status
+- بررسی تنظیمات Nginx برای WebSocket
+- بررسی لاگ‌ها: journalctl -u devsj-websocket.service -n 50
+
+
+مشکل 3: خطای اتصال دیتابیس
+----------------------------
+- بررسی اطلاعات در config.php
+- تست اتصال: mysql -u devsj_user -p devsj_db
+- بررسی دسترسی‌های کاربر: SHOW GRANTS FOR 'devsj_user'@'localhost';
+
+
+مشکل 4: خطای Permission Denied
+--------------------------------
+- تنظیم مجدد مجوزها:
+  chown -R www-data:www-data /var/www/devsj
+  chmod -R 755 /var/www/devsj
+  find /var/www/devsj -type f -exec chmod 644 {} \;
+  find /var/www/devsj -type d -exec chmod 755 {} \;
+
+
+مشکل 5: Composer install خطا می‌دهد
+------------------------------------
+- بررسی نصب Composer: composer --version
+- بررسی Extension‌های PHP: php -m
+- بررسی مجوزها در پوشه پروژه
+
+
+================================================================================
+نکات امنیتی مهم
+================================================================================
+
+1. همیشه از رمزهای قوی استفاده کنید
+2. دسترسی SSH را محدود کنید (غیرفعال کردن root login)
+3. فایروال را همیشه فعال نگه دارید
+4. به‌روزرسانی‌های امنیتی را منظم انجام دهید
+5. بکاپ منظم از دیتابیس و فایل‌ها بگیرید
+6. لاگ‌ها را منظم بررسی کنید
+7. از SSL/HTTPS استفاده کنید
+8. فایل‌های حساس را از دسترسی عمومی خارج کنید
+
+
+================================================================================
+پایان راهنما
+================================================================================
+
+اگر مشکلی پیش آمد، لاگ‌ها را بررسی کنید و مطمئن شوید تمام مراحل را به درستی انجام داده‌اید.
+
+موفق باشید!
+

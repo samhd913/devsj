@@ -1,0 +1,14 @@
+{
+    "name": "devsj/chat-websocket",
+    "description": "DevsJ Chat Room with WebSocket support",
+    "require": {
+        "php": ">=7.4",
+        "cboden/ratchet": "^0.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "DevsJ\\": "src/"
+        }
+    }
+}
+
